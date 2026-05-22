@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Mülk Yönetim Pro</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/recharts/2.8.0/Recharts.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:linear-gradient(160deg,#080c14 0%,#0f1923 50%,#0a1628 100%);min-height:100vh;font-family:'Segoe UI',system-ui,sans-serif;color:#dde4f0}
+input,select{outline:none;color:#dde4f0}
+input[type=month]::-webkit-calendar-picker-indicator,input[type=date]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:0.5}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:rgba(255,255,255,0.03)}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.15);border-radius:3px}
+option{background:#0f1923}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useMemo } = React;
+const { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } = Recharts;
+
+const fmt = (n, cur="₺") => {
+  if(!n && n!==0) return "-";
+  return cur==="₺" ? n.toLocaleString("tr-TR")+" ₺" : cur==="$" ? "$"+n.toLocaleString("en-US") : "€"+n.toLocaleString("de-DE");
+};
+const fmtPct = (n) => n ? n.toFixed(1)+"%" : "-";
+const dateStr = (d) => { if(!d) return "-"; const [y,m,dd]=d.split("-"); return `${dd}.${m}.${y}`; };
+const daysLeft = (d) => { if(!d) return null; return Math.ceil((new Date(d)-new Date())/86400000); };
+const MONTHS=["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"];
+const TIPS=["Daire","Ofis","Dükkan","Villa","Arsa","Depo","Bina"];
+const NOW_MONTH=new Date().toISOString().slice(0,7);
+const STORE_KEY="mulk_pro_v1";
+
+function loadData(){
+  try{ const d=localStorage.getItem(STORE_KEY); return d?JSON.parse(d):null; }catch(e){ return null; }
+}
+function saveData(data){
+  try{ localStorage.setItem(STORE_KEY,JSON.stringify(data)); }catch(e){}
+}
+
+const SEED=[
+  {id:1,ad:"Kadıköy Daire",adres:"Moda Cad. No:12, Kadıköy / İstanbul",tip:"Daire",satin_tarihi:"2019-03-15",satin_tl:1200000,satin_usd:42000,satin_eur:37000,kira_tl:18000,son_zam:"2024-04-01",sonraki_zam:"2025-04-01",dep_adet:2,dep_tl:36000,sozlesme_bas:"2023-04-01",sozlesme_bit:"2025-04-01",deger_gecmisi:[{yil:2019,tl:1200000},{yil:2020,tl:1350000},{yil:2021,tl:1700000},{yil:2022,tl:2800000},{yil:2023,tl:4200000},{yil:2024,tl:5500000},{yil:2025,tl:6200000}],kiraci_aktif:{ad:"Ahmet Yılmaz",tc:"12345678901",tel:"0532 111 22 33",eposta:"ahmet@email.com",isveri:"Yılmaz Tekstil A.Ş.",kefil:"Fatma Yılmaz",kefil_tel:"0533 222 33 44",giris:"2023-04-01"},kiraci_gecmis:[{ad:"Zeynep Kaya",giris:"2020-01-01",cikis:"2023-03-31",puan:92,not:"Düzenli ödeyici, temiz bıraktı."},{ad:"Can Öztürk",giris:"2018-06-01",cikis:"2019-12-31",puan:65,not:"2 ay gecikmeli ödedi."}],kiralar:[{ay:"2025-01",odendi:true,tarih:"2025-01-03"},{ay:"2025-02",odendi:true,tarih:"2025-02-02"},{ay:"2025-03",odendi:true,tarih:"2025-03-05"},{ay:"2025-04",odendi:false,tarih:null},{ay:"2025-05",odendi:false,tarih:null}]},
+  {id:2,ad:"Beşiktaş Ofis",adres:"Barbaros Blv. No:45, Beşiktaş / İstanbul",tip:"Ofis",satin_tarihi:"2021-07-20",satin_tl:2800000,satin_usd:95000,satin_eur:82000,kira_tl:32000,son_zam:"2024-07-01",sonraki_zam:"2025-07-01",dep_adet:3,dep_tl:96000,sozlesme_bas:"2023-07-01",sozlesme_bit:"2025-07-01",deger_gecmisi:[{yil:2021,tl:2800000},{yil:2022,tl:4200000},{yil:2023,tl:6500000},{yil:2024,tl:8900000},{yil:2025,tl:10500000}],kiraci_aktif:{ad:"Teknoloji A.Ş.",tc:"9876543210",tel:"0212 333 44 55",eposta:"muhasebe@teknoloji.com",isveri:"Yazılım Sektörü",kefil:"Ali Çelik",kefil_tel:"0535 666 77 88",giris:"2023-07-01"},kiraci_gecmis:[{ad:"Medya Ltd.",giris:"2021-08-01",cikis:"2023-06-30",puan:88,not:"Zamanında ödedi."}],kiralar:[{ay:"2025-01",odendi:true,tarih:"2025-01-01"},{ay:"2025-02",odendi:true,tarih:"2025-02-01"},{ay:"2025-03",odendi:false,tarih:null},{ay:"2025-04",odendi:false,tarih:null},{ay:"2025-05",odendi:false,tarih:null}]},
+  {id:3,ad:"Bağcılar Dükkan",adres:"Atatürk Cad. No:78, Bağcılar / İstanbul",tip:"Dükkan",satin_tarihi:"2018-11-05",satin_tl:650000,satin_usd:23000,satin_eur:20000,kira_tl:12000,son_zam:"2024-12-01",sonraki_zam:"2025-12-01",dep_adet:2,dep_tl:24000,sozlesme_bas:"2022-12-01",sozlesme_bit:"2025-12-01",deger_gecmisi:[{yil:2018,tl:650000},{yil:2019,tl:750000},{yil:2020,tl:900000},{yil:2021,tl:1400000},{yil:2022,tl:2100000},{yil:2023,tl:2900000},{yil:2024,tl:3600000},{yil:2025,tl:4100000}],kiraci_aktif:{ad:"Mehmet Demir",tc:"55566677788",tel:"0543 777 88 99",eposta:"mdemir@gmail.com",isveri:"Bakkal & Market",kefil:"Hüseyin Demir",kefil_tel:"0544 888 99 00",giris:"2022-12-01"},kiraci_gecmis:[],kiralar:[{ay:"2025-01",odendi:true,tarih:"2025-01-07"},{ay:"2025-02",odendi:true,tarih:"2025-02-08"},{ay:"2025-03",odendi:true,tarih:"2025-03-06"},{ay:"2025-04",odendi:true,tarih:"2025-04-04"},{ay:"2025-05",odendi:true,tarih:"2025-05-02"}]},
+];
+
+const hesaplaPuan=(kiralar)=>{ if(!kiralar.length) return 50; return Math.round((kiralar.filter(k=>k.odendi).length/kiralar.length)*100); };
+const puanRenk=(p)=>p>=90?"#06d6a0":p>=70?"#f9c74f":"#ef476f";
+const puanLabel=(p)=>p>=90?"Mükemmel":p>=70?"İyi":p>=50?"Orta":"Riskli";
+const hesaplaROI=(prop)=>{
+  const yillikKira=prop.kira_tl*12;
+  const guncelDeger=prop.deger_gecmisi.at(-1)?.tl||prop.satin_tl;
+  const degerArtisi=guncelDeger-prop.satin_tl;
+  const roi=((yillikKira+degerArtisi)/prop.satin_tl)*100;
+  const brutYield=(yillikKira/guncelDeger)*100;
+  return {yillikKira,guncelDeger,degerArtisi,roi,brutYield};
+};
+
+const S={
+  bg:{minHeight:"100vh",background:"linear-gradient(160deg,#080c14 0%,#0f1923 50%,#0a1628 100%)",fontFamily:"'Segoe UI',system-ui,sans-serif",color:"#dde4f0"},
+  header:{background:"rgba(255,255,255,0.03)",backdropFilter:"blur(20px)",borderBottom:"1px solid rgba(99,179,237,0.12)",padding:"14px 20px",display:"flex",alignItems:"center",justifyContent:"space-between",position:"sticky",top:0,zIndex:50},
+  card:{background:"rgba(255,255,255,0.04)",borderRadius:16,border:"1px solid rgba(255,255,255,0.07)",padding:"18px"},
+  badge:(color)=>({background:color+"22",color,borderRadius:8,padding:"3px 9px",fontSize:11,fontWeight:700}),
+  btn:(primary)=>({background:primary?"linear-gradient(135deg,#3b82f6,#06b6d4)":"rgba(255,255,255,0.07)",border:primary?"none":"1px solid rgba(255,255,255,0.12)",borderRadius:10,padding:"8px 16px",color:primary?"#fff":"#dde4f0",cursor:"pointer",fontWeight:600,fontSize:13}),
+  input:{width:"100%",background:"rgba(255,255,255,0.06)",border:"1px solid rgba(255,255,255,0.12)",borderRadius:10,padding:"9px 12px",color:"#dde4f0",fontSize:13,boxSizing:"border-box"},
+  label:{fontSize:11,color:"#7a8aaa",display:"block",marginBottom:5,textTransform:"uppercase",letterSpacing:0.8},
+  tab:(active)=>({background:active?"rgba(59,130,246,0.2)":"transparent",border:active?"1px solid #3b82f644":"1px solid transparent",borderRadius:8,padding:"7px 14px",color:active?"#63b3ed":"#7a8aaa",cursor:"pointer",fontWeight:600,fontSize:12,whiteSpace:"nowrap"}),
+};
+
+function App(){
+  const [props,setPropsState]=useState(()=>loadData()||SEED);
+  const setProps=(fn)=>{ setPropsState(prev=>{ const next=typeof fn==="function"?fn(prev):fn; saveData(next); return next; }); };
+  const [view,setView]=useState("dashboard");
+  const [selId,setSelId]=useState(null);
+  const [formData,setFormData]=useState(null);
+  const [reportTab,setReportTab]=useState("gelir");
+  const sel=props.find(p=>p.id===selId);
+
+  function upsert(data){
+    if(data.id) setProps(p=>p.map(x=>x.id===data.id?{...x,...data}:x));
+    else{ const nid=Math.max(...props.map(p=>p.id),0)+1; setProps(p=>[...p,{...data,id:nid,kiralar:[],kiraci_gecmis:[],deger_gecmisi:[]}]); }
+    setView(data.id?"detail":"dashboard");
+  }
+  function toggleKira(propId,ay){
+    setProps(prev=>prev.map(p=>{ if(p.id!==propId) return p; return {...p,kiralar:p.kiralar.map(k=>k.ay!==ay?k:{...k,odendi:!k.odendi,tarih:!k.odendi?new Date().toISOString().split("T")[0]:null})}; }));
+  }
+  function addKiraAy(propId,ay){
+    setProps(prev=>prev.map(p=>{ if(p.id!==propId||p.kiralar.find(k=>k.ay===ay)) return p; return {...p,kiralar:[...p.kiralar,{ay,odendi:false,tarih:null}].sort((a,b)=>a.ay.localeCompare(b.ay))}; }));
+  }
+  function addDegerGecmis(propId,yil,tl){
+    setProps(prev=>prev.map(p=>{ if(p.id!==propId) return p; const filtered=p.deger_gecmisi.filter(d=>d.yil!==yil); return {...p,deger_gecmisi:[...filtered,{yil,tl}].sort((a,b)=>a.yil-b.yil)}; }));
+  }
+  function delProp(id){ if(!confirm("Silmek istediğinizden emin misiniz?")) return; setProps(p=>p.filter(x=>x.id!==id)); setView("dashboard"); }
+
+  if(view==="form") return <PropertyForm data={formData} onSave={upsert} onCancel={()=>setView(selId?"detail":"dashboard")}/>;
+  if(view==="detail"&&sel) return <DetailView prop={sel} onBack={()=>setView("dashboard")} onEdit={()=>{setFormData(sel);setView("form");}} onDel={()=>delProp(sel.id)} onToggleKira={(ay)=>toggleKira(sel.id,ay)} onAddKiraAy={(ay)=>addKiraAy(sel.id,ay)} onAddDeger={(y,t)=>addDegerGecmis(sel.id,y,t)}/>;
+  if(view==="report") return <ReportView props={props} tab={reportTab} setTab={setReportTab} onBack={()=>setView("dashboard")}/>;
+  return <Dashboard props={props} onSelect={(id)=>{setSelId(id);setView("detail");}} onAdd={()=>{setFormData(null);setSelId(null);setView("form");}} onReport={()=>setView("report")}/>;
+}
+
+function Dashboard({props,onSelect,onAdd,onReport}){
+  const totalKira=props.reduce((s,p)=>s+p.kira_tl,0);
+  const totalDep=props.reduce((s,p)=>s+p.dep_tl,0);
+  const totalDeger=props.reduce((s,p)=>s+(p.deger_gecmisi.at(-1)?.tl||p.satin_tl),0);
+  const odenmemis=props.reduce((s,p)=>s+p.kiralar.filter(k=>!k.odendi).length,0);
+  return(
+    <div style={S.bg}>
+      <div style={S.header}>
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <div style={{width:36,height:36,borderRadius:10,background:"linear-gradient(135deg,#3b82f6,#06b6d4)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18}}>🏢</div>
+          <div><div style={{fontSize:16,fontWeight:800}}>Mülk Yönetim Pro</div><div style={{fontSize:10,color:"#7a8aaa"}}>Gayrimenkul Portföyü</div></div>
+        </div>
+        <div style={{display:"flex",gap:6}}>
+          <button style={S.btn(false)} onClick={onReport}>📊</button>
+          <button style={S.btn(true)} onClick={onAdd}>+ Ekle</button>
+        </div>
+      </div>
+      <div style={{padding:"18px 16px",maxWidth:900,margin:"0 auto"}}>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:18}}>
+          {[{l:"Toplam Mülk",v:props.length+" adet",ic:"🏘️",c:"#3b82f6"},{l:"Aylık Kira",v:fmt(totalKira),ic:"💵",c:"#06b6d4"},{l:"Portföy Değeri",v:fmt(totalDeger),ic:"📈",c:"#8b5cf6"},{l:"Ödenmemiş",v:odenmemis+" ay",ic:"⚠️",c:odenmemis>0?"#ef476f":"#06d6a0"}].map(k=>(
+            <div key={k.l} style={{...S.card,borderColor:k.c+"33",padding:"14px"}}>
+              <div style={{fontSize:22,marginBottom:4}}>{k.ic}</div>
+              <div style={{fontSize:10,color:"#7a8aaa",marginBottom:2}}>{k.l}</div>
+              <div style={{fontSize:16,fontWeight:800,color:k.c}}>{k.v}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{display:"flex",flexDirection:"column",gap:14}}>
+          {props.map(p=>{
+            const puan=hesaplaPuan(p.kiralar);
+            const roi=hesaplaROI(p);
+            const zamGun=daysLeft(p.sonraki_zam);
+            const buAyK=p.kiralar.find(k=>k.ay===NOW_MONTH);
+            const odenmeyen=p.kiralar.filter(k=>!k.odendi).length;
+            return(
+              <div key={p.id} onClick={()=>onSelect(p.id)} style={{...S.card,cursor:"pointer"}}>
+                <div style={{display:"flex",justifyContent:"space-between",marginBottom:10}}>
+                  <div><div style={{fontWeight:800,fontSize:15}}>{p.ad}</div><div style={{fontSize:11,color:"#7a8aaa",marginTop:2}}>{p.adres}</div></div>
+                  <span style={S.badge("#3b82f6")}>{p.tip}</span>
+                </div>
+                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:10}}>
+                  <Stat label="KİRA" value={fmt(p.kira_tl)} color="#06b6d4"/>
+                  <Stat label="GETİRİ" value={fmtPct(roi.brutYield)} color="#8b5cf6"/>
+                  <Stat label="PUAN" value={puan} color={puanRenk(puan)}/>
+                </div>
+                <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                  <span style={S.badge(buAyK?.odendi?"#06d6a0":"#ef476f")}>{buAyK?.odendi?"✓ Ödendi":"✗ Bekleniyor"}</span>
+                  {odenmeyen>0&&<span style={S.badge("#ef476f")}>{odenmeyen} gecikmiş</span>}
+                  {zamGun!==null&&zamGun>0&&zamGun<=60&&<span style={S.badge("#f9c74f")}>Zam: {zamGun}g</span>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Stat({label,value,color}){
+  return(<div style={{background:"rgba(255,255,255,0.04)",borderRadius:10,padding:"9px"}}>
+    <div style={{fontSize:9,color:"#7a8aaa",marginBottom:2}}>{label}</div>
+    <div style={{fontSize:14,fontWeight:800,color}}>{value}</div>
+  </div>);
+}
+
+function DetailView({prop,onBack,onEdit,onDel,onToggleKira,onAddKiraAy,onAddDeger}){
+  const [tab,setTab]=useState("genel");
+  const [addAyModal,setAddAyModal]=useState(false);
+  const [newAy,setNewAy]=useState("");
+  const [addDegerModal,setAddDegerModal]=useState(false);
+  const [newDYil,setNewDYil]=useState(new Date().getFullYear());
+  const [newDTL,setNewDTL]=useState("");
+  const puan=hesaplaPuan(prop.kiralar);
+  const roi=hesaplaROI(prop);
+  const sortedKiralar=[...prop.kiralar].sort((a,b)=>b.ay.localeCompare(a.ay));
+  const tabs=["genel","kiraci","kiralar","deger","roi"];
+  const tabLabel={genel:"🏠 Genel",kiraci:"👤 Kiracı",kiralar:"💳 Kiralar",deger:"📈 Değer",roi:"📊 ROI"};
+  return(
+    <div style={S.bg}>
+      <div style={S.header}>
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <button style={S.btn(false)} onClick={onBack}>←</button>
+          <div><div style={{fontWeight:800,fontSize:15}}>{prop.ad}</div><div style={{fontSize:10,color:"#7a8aaa"}}>{prop.tip}</div></div>
+        </div>
+        <div style={{display:"flex",gap:6}}>
+          <button style={S.btn(false)} onClick={onEdit}>✏️</button>
+          <button style={{...S.btn(false),color:"#ef476f"}} onClick={onDel}>🗑️</button>
+        </div>
+      </div>
+      <div style={{padding:"16px",maxWidth:900,margin:"0 auto"}}>
+        <div style={{display:"flex",gap:4,background:"rgba(255,255,255,0.03)",borderRadius:12,padding:4,marginBottom:18,overflowX:"auto"}}>
+          {tabs.map(t=><button key={t} style={S.tab(tab===t)} onClick={()=>setTab(t)}>{tabLabel[t]}</button>)}
+        </div>
+
+        {tab==="genel"&&(
+          <div style={{display:"flex",flexDirection:"column",gap:14}}>
+            <InfoCard title="🏠 Mülk Bilgileri" rows={[["Tip",prop.tip],["Satın Alma",dateStr(prop.satin_tarihi)],["Sözleşme Başlangıç",dateStr(prop.sozlesme_bas)],["Sözleşme Bitiş",dateStr(prop.sozlesme_bit)]]}/>
+            <InfoCard title="💰 Kira & Depozito" rows={[["Aylık Kira",fmt(prop.kira_tl)],["Son Zam",dateStr(prop.son_zam)],["Sonraki Zam",dateStr(prop.sonraki_zam)+(daysLeft(prop.sonraki_zam)>0?` (${daysLeft(prop.sonraki_zam)} gün)`:" ⚠️")],["Depozito",prop.dep_adet+" adet · "+fmt(prop.dep_tl)]]}/>
+            <InfoCard title="🏦 Satın Alma Değerleri" rows={[["Türk Lirası",fmt(prop.satin_tl)],["Dolar",fmt(prop.satin_usd,"$")],["Euro",fmt(prop.satin_eur,"€")]]}/>
+            <InfoCard title="📊 Özet" rows={[["Güncel Değer",fmt(prop.deger_gecmisi.at(-1)?.tl||prop.satin_tl)],["Brüt Getiri",fmtPct(roi.brutYield)],["Kiracı Puanı",puan+" — "+puanLabel(puan)],["Ödenmemiş",prop.kiralar.filter(k=>!k.odendi).length+" ay"]]}/>
+          </div>
+        )}
+
+        {tab==="kiraci"&&(
+          <div style={{display:"flex",flexDirection:"column",gap:14}}>
+            <div style={S.card}>
+              <div style={{fontWeight:700,fontSize:14,marginBottom:14,color:"#63b3ed"}}>👤 Aktif Kiracı</div>
+              {prop.kiraci_aktif?(<>
+                {[["Ad Soyad",prop.kiraci_aktif.ad],["TC Kimlik",prop.kiraci_aktif.tc],["Telefon",prop.kiraci_aktif.tel],["E-Posta",prop.kiraci_aktif.eposta],["İşyeri",prop.kiraci_aktif.isveri],["Kefil",prop.kiraci_aktif.kefil],["Kefil Tel",prop.kiraci_aktif.kefil_tel],["Giriş",dateStr(prop.kiraci_aktif.giris)]].map(([l,v])=>(
+                  <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"8px 0",borderBottom:"1px solid rgba(255,255,255,0.05)",fontSize:13}}>
+                    <span style={{color:"#7a8aaa"}}>{l}</span><span style={{fontWeight:600}}>{v||"-"}</span>
+                  </div>
+                ))}
+                <div style={{marginTop:14,background:puanRenk(puan)+"18",borderRadius:12,padding:"14px",textAlign:"center"}}>
+                  <div style={{fontSize:10,color:"#7a8aaa",marginBottom:4}}>KİRA ÖDEME PUANI</div>
+                  <div style={{fontSize:38,fontWeight:900,color:puanRenk(puan)}}>{puan}</div>
+                  <div style={{fontSize:13,color:puanRenk(puan),fontWeight:700}}>{puanLabel(puan)}</div>
+                  <div style={{fontSize:11,color:"#7a8aaa",marginTop:4}}>{prop.kiralar.filter(k=>k.odendi).length}/{prop.kiralar.length} ödeme</div>
+                </div>
+              </>):<div style={{color:"#7a8aaa",fontSize:13}}>Kiracı bilgisi yok.</div>}
+            </div>
+            <div style={S.card}>
+              <div style={{fontWeight:700,fontSize:14,marginBottom:14,color:"#63b3ed"}}>📋 Kiracı Geçmişi</div>
+              {prop.kiraci_gecmis.length===0?<div style={{color:"#7a8aaa",fontSize:13}}>Geçmiş kayıt yok.</div>:
+                prop.kiraci_gecmis.map((k,i)=>(
+                  <div key={i} style={{background:"rgba(255,255,255,0.03)",borderRadius:12,padding:"12px",marginBottom:8}}>
+                    <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><span style={{fontWeight:700}}>{k.ad}</span><span style={S.badge(puanRenk(k.puan))}>{k.puan}</span></div>
+                    <div style={{fontSize:11,color:"#7a8aaa",marginBottom:4}}>{dateStr(k.giris)} – {dateStr(k.cikis)}</div>
+                    <div style={{fontSize:12,color:"#aab"}}>{k.not}</div>
+                  </div>
+                ))
+              }
+            </div>
+          </div>
+        )}
+
+        {tab==="kiralar"&&(
+          <div>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:14,alignItems:"center"}}>
+              <div style={{fontWeight:700,fontSize:14}}>Kira Takibi</div>
+              <button style={S.btn(true)} onClick={()=>setAddAyModal(true)}>+ Ay Ekle</button>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+              {sortedKiralar.map(k=>{
+                const [y,m]=k.ay.split("-");
+                return(
+                  <div key={k.ay} style={{background:k.odendi?"rgba(6,214,160,0.07)":"rgba(239,71,111,0.07)",border:`1px solid ${k.odendi?"#06d6a033":"#ef476f33"}`,borderRadius:13,padding:"13px"}}>
+                    <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><span style={{fontWeight:700,fontSize:13}}>{MONTHS[+m-1]} {y}</span><span>{k.odendi?"✅":"❌"}</span></div>
+                    <div style={{fontSize:12,color:k.odendi?"#06d6a0":"#ef476f",fontWeight:600,marginBottom:4}}>{k.odendi?"Ödendi":"Ödenmedi"}</div>
+                    <div style={{fontSize:11,color:"#7a8aaa",marginBottom:8}}>{k.tarih?dateStr(k.tarih):"—"}</div>
+                    <button onClick={()=>onToggleKira(k.ay)} style={{...S.btn(false),fontSize:11,padding:"5px 10px",width:"100%",color:k.odendi?"#ef476f":"#06d6a0"}}>{k.odendi?"Geri Al":"Ödendi İşaretle"}</button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {tab==="deger"&&(
+          <div style={{display:"flex",flexDirection:"column",gap:14}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+              <div style={{fontWeight:700,fontSize:14}}>Değer Artışı</div>
+              <button style={S.btn(true)} onClick={()=>setAddDegerModal(true)}>+ Değer Ekle</button>
+            </div>
+            <div style={S.card}>
+              {prop.deger_gecmisi.map((d,i)=>{
+                const prev=prop.deger_gecmisi[i-1];
+                const artis=prev?((d.tl-prev.tl)/prev.tl)*100:null;
+                return(
+                  <div key={d.yil} style={{display:"flex",justifyContent:"space-between",padding:"9px 0",borderBottom:"1px solid rgba(255,255,255,0.05)",fontSize:13}}>
+                    <span style={{color:"#7a8aaa"}}>{d.yil}</span>
+                    <span style={{fontWeight:700}}>{fmt(d.tl)}</span>
+                    {artis!==null&&<span style={{color:artis>=0?"#06d6a0":"#ef476f",fontSize:11}}>{artis>=0?"▲":"▼"}{Math.abs(artis).toFixed(1)}%</span>}
+                  </div>
+                );
+              })}
+            </div>
+            <div style={S.card}>
+              <div style={{fontWeight:600,fontSize:13,marginBottom:12,color:"#7a8aaa"}}>Değer Grafiği</div>
+              <ResponsiveContainer width="100%" height={200}>
+                <LineChart data={prop.deger_gecmisi}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)"/>
+                  <XAxis dataKey="yil" tick={{fill:"#7a8aaa",fontSize:10}}/>
+                  <YAxis tick={{fill:"#7a8aaa",fontSize:9}} tickFormatter={v=>(v/1000000).toFixed(1)+"M"}/>
+                  <Tooltip formatter={v=>fmt(v)} contentStyle={{background:"#1a2332",border:"none",borderRadius:8,fontSize:11}}/>
+                  <Line type="monotone" dataKey="tl" stroke="#3b82f6" strokeWidth={2.5} dot={{fill:"#3b82f6",r:3}} name="Değer (₺)"/>
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        {tab==="roi"&&(
+          <div style={{display:"flex",flexDirection:"column",gap:14}}>
+            <InfoCard title="📊 Yatırım Getiri Analizi" rows={[["Satın Alma",fmt(prop.satin_tl)],["Güncel Değer",fmt(roi.guncelDeger)],["Değer Artışı",fmt(roi.degerArtisi)],["Yıllık Kira",fmt(roi.yillikKira)],["Toplam Kazanç",fmt(roi.yillikKira+roi.degerArtisi)],["Brüt Kira Getirisi",fmtPct(roi.brutYield)],["Toplam ROI",fmtPct(roi.roi)]]}/>
+            <div style={S.card}>
+              <div style={{fontWeight:600,fontSize:13,marginBottom:14,color:"#7a8aaa"}}>Getiri Göstergesi</div>
+              <RoiMeter label="Brüt Kira Getirisi" value={roi.brutYield} max={20} color="#3b82f6"/>
+              <div style={{marginTop:10}}><RoiMeter label="Değer Artış Oranı" value={((roi.degerArtisi/prop.satin_tl)*100)} max={600} color="#8b5cf6"/></div>
+              <div style={{marginTop:10}}><RoiMeter label="Toplam ROI" value={roi.roi} max={700} color="#06d6a0"/></div>
+              <div style={{marginTop:16,background:"rgba(6,214,160,0.08)",borderRadius:12,padding:"14px",textAlign:"center"}}>
+                <div style={{fontSize:10,color:"#7a8aaa",marginBottom:4}}>TOPLAM ROI</div>
+                <div style={{fontSize:40,fontWeight:900,color:"#06d6a0"}}>{fmtPct(roi.roi)}</div>
+                <div style={{fontSize:12,color:"#7a8aaa"}}>{(roi.roi/100).toFixed(2)}x katına çıktı</div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {addAyModal&&(
+        <Modal title="Kira Ayı Ekle" onClose={()=>setAddAyModal(false)}>
+          <label style={S.label}>Ay</label>
+          <input type="month" value={newAy} onChange={e=>setNewAy(e.target.value)} style={S.input}/>
+          <div style={{display:"flex",gap:8,marginTop:14}}>
+            <button style={S.btn(false)} onClick={()=>setAddAyModal(false)}>İptal</button>
+            <button style={S.btn(true)} onClick={()=>{onAddKiraAy(newAy);setAddAyModal(false);setNewAy("");}}>Ekle</button>
+          </div>
+        </Modal>
+      )}
+      {addDegerModal&&(
+        <Modal title="Değer Güncelle" onClose={()=>setAddDegerModal(false)}>
+          <label style={S.label}>Yıl</label>
+          <input type="number" value={newDYil} onChange={e=>setNewDYil(+e.target.value)} style={{...S.input,marginBottom:10}}/>
+          <label style={S.label}>Değer (₺)</label>
+          <input type="number" value={newDTL} onChange={e=>setNewDTL(e.target.value)} style={S.input}/>
+          <div style={{display:"flex",gap:8,marginTop:14}}>
+            <button style={S.btn(false)} onClick={()=>setAddDegerModal(false)}>İptal</button>
+            <button style={S.btn(true)} onClick={()=>{onAddDeger(newDYil,+newDTL);setAddDegerModal(false);setNewDTL("");}}>Kaydet</button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function RoiMeter({label,value,max,color}){
+  const pct=Math.min((value/max)*100,100);
+  return(<div><div style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:4}}><span style={{color:"#7a8aaa"}}>{label}</span><span style={{color,fontWeight:700}}>{fmtPct(value)}</span></div><div style={{background:"rgba(255,255,255,0.07)",borderRadius:6,height:8}}><div style={{background:color,borderRadius:6,height:8,width:pct+"%"}}/></div></div>);
+}
+
+function ReportView({props,tab,setTab,onBack}){
+  const aylikGelir=useMemo(()=>{
+    const months=[...new Set(props.flatMap(p=>p.kiralar.map(k=>k.ay)))].sort();
+    return months.map(ay=>{
+      const [y,m]=ay.split("-");
+      const toplam=props.reduce((s,p)=>{ const k=p.kiralar.find(x=>x.ay===ay); return s+(k?.odendi?p.kira_tl:0); },0);
+      return {ay:MONTHS[+m-1]+" "+y,gelir:toplam};
+    });
+  },[props]);
+  const mulkK=props.map(p=>{const r=hesaplaROI(p);return{ad:p.ad.split(" ")[0],kira:p.kira_tl,roi:+r.brutYield.toFixed(1)};});
+  const toplamOdenen=props.reduce((s,p)=>s+p.kiralar.filter(k=>k.odendi).length*p.kira_tl,0);
+  const toplamBeklenen=props.reduce((s,p)=>s+p.kiralar.length*p.kira_tl,0);
+  const totalDeger=props.reduce((s,p)=>s+(p.deger_gecmisi.at(-1)?.tl||p.satin_tl),0);
+  const totalSatin=props.reduce((s,p)=>s+p.satin_tl,0);
+  return(
+    <div style={S.bg}>
+      <div style={S.header}>
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <button style={S.btn(false)} onClick={onBack}>←</button>
+          <div style={{fontWeight:800,fontSize:16}}>📊 Raporlar</div>
+        </div>
+      </div>
+      <div style={{padding:"16px",maxWidth:900,margin:"0 auto"}}>
+        <div style={{display:"flex",gap:4,background:"rgba(255,255,255,0.03)",borderRadius:12,padding:4,marginBottom:18,overflowX:"auto"}}>
+          {["gelir","karsilastirma","portfoy"].map(t=>(
+            <button key={t} style={S.tab(tab===t)} onClick={()=>setTab(t)}>{t==="gelir"?"📅 Gelir":t==="karsilastirma"?"🏘️ Karşılaştırma":"💼 Portföy"}</button>
+          ))}
+        </div>
+
+        {tab==="gelir"&&(
+          <div style={{display:"flex",flexDirection:"column",gap:14}}>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+              <div style={S.card}><div style={{fontSize:10,color:"#7a8aaa",marginBottom:4}}>ÖDENEN</div><div style={{fontSize:18,fontWeight:800,color:"#06d6a0"}}>{fmt(toplamOdenen)}</div></div>
+              <div style={S.card}><div style={{fontSize:10,color:"#7a8aaa",marginBottom:4}}>TAHSİLAT</div><div style={{fontSize:18,fontWeight:800,color:"#f9c74f"}}>{fmtPct((toplamOdenen/toplamBeklenen)*100)}</div></div>
+            </div>
+            <div style={S.card}>
+              <div style={{fontWeight:600,fontSize:12,marginBottom:12,color:"#7a8aaa"}}>Aylık Tahsilat (₺)</div>
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart data={aylikGelir}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)"/>
+                  <XAxis dataKey="ay" tick={{fill:"#7a8aaa",fontSize:9}}/>
+                  <YAxis tick={{fill:"#7a8aaa",fontSize:9}} tickFormatter={v=>(v/1000)+"K"}/>
+                  <Tooltip formatter={v=>fmt(v)} contentStyle={{background:"#1a2332",border:"none",borderRadius:8,fontSize:11}}/>
+                  <Bar dataKey="gelir" fill="#3b82f6" radius={[4,4,0,0]} name="Tahsil"/>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        {tab==="karsilastirma"&&(
+          <div style={{display:"flex",flexDirection:"column",gap:14}}>
+            <div style={S.card}>
+              <div style={{fontWeight:600,fontSize:12,marginBottom:12,color:"#7a8aaa"}}>Aylık Kira (₺)</div>
+              <ResponsiveContainer width="100%" height={180}>
+                <BarChart data={mulkK} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)"/>
+                  <XAxis type="number" tick={{fill:"#7a8aaa",fontSize:9}} tickFormatter={v=>(v/1000)+"K"}/>
+                  <YAxis dataKey="ad" type="category" tick={{fill:"#7a8aaa",fontSize:10}} width={60}/>
+                  <Tooltip formatter={v=>fmt(v)} contentStyle={{background:"#1a2332",border:"none",borderRadius:8}}/>
+                  <Bar dataKey="kira" fill="#06b6d4" radius={4} name="Kira"/>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <div style={S.card}>
+              <div style={{fontWeight:600,fontSize:12,marginBottom:12,color:"#7a8aaa"}}>Brüt Getiri (%)</div>
+              <ResponsiveContainer width="100%" height={180}>
+                <BarChart data={mulkK} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)"/>
+                  <XAxis type="number" tick={{fill:"#7a8aaa",fontSize:9}} unit="%"/>
+                  <YAxis dataKey="ad" type="category" tick={{fill:"#7a8aaa",fontSize:10}} width={60}/>
+                  <Tooltip formatter={v=>v+"%"} contentStyle={{background:"#1a2332",border:"none",borderRadius:8}}/>
+                  <Bar dataKey="roi" fill="#8b5cf6" radius={4} name="Getiri %"/>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        {tab==="portfoy"&&(
+          <div style={{display:"flex",flexDirection:"column",gap:14}}>
+            <InfoCard title="💼 Portföy Özeti" rows={[["Toplam Mülk",props.length+" adet"],["Satın Alma Bedeli",fmt(totalSatin)],["Güncel Değer",fmt(totalDeger)],["Değer Artışı",fmt(totalDeger-totalSatin)],["Portföy Artışı",fmtPct(((totalDeger-totalSatin)/totalSatin)*100)],["Aylık Kira",fmt(props.reduce((s,p)=>s+p.kira_tl,0))],["Yıllık Kira",fmt(props.reduce((s,p)=>s+p.kira_tl*12,0))],["Toplam Depozito",fmt(props.reduce((s,p)=>s+p.dep_tl,0))]]}/>
+            <div style={S.card}>
+              <div style={{fontWeight:600,fontSize:12,marginBottom:12,color:"#7a8aaa"}}>Satın Alış vs Güncel Değer</div>
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart data={props.map(p=>({ad:p.ad.split(" ")[0],satin:p.satin_tl,guncel:p.deger_gecmisi.at(-1)?.tl||p.satin_tl}))}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)"/>
+                  <XAxis dataKey="ad" tick={{fill:"#7a8aaa",fontSize:10}}/>
+                  <YAxis tick={{fill:"#7a8aaa",fontSize:9}} tickFormatter={v=>(v/1000000).toFixed(1)+"M"}/>
+                  <Tooltip formatter={v=>fmt(v)} contentStyle={{background:"#1a2332",border:"none",borderRadius:8}}/>
+                  <Legend wrapperStyle={{fontSize:10,color:"#7a8aaa"}}/>
+                  <Bar dataKey="satin" fill="#3b82f644" name="Satın Alış" radius={[4,4,0,0]}/>
+                  <Bar dataKey="guncel" fill="#3b82f6" name="Güncel" radius={[4,4,0,0]}/>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PropertyForm({data,onSave,onCancel}){
+  const [f,setF]=useState(data||{ad:"",adres:"",tip:"Daire",satin_tarihi:"",satin_tl:"",satin_usd:"",satin_eur:"",kira_tl:"",son_zam:"",sonraki_zam:"",dep_adet:2,dep_tl:"",sozlesme_bas:"",sozlesme_bit:"",kiraci_aktif:{ad:"",tc:"",tel:"",eposta:"",isveri:"",kefil:"",kefil_tel:"",giris:""}});
+  const set=(k,v)=>setF(x=>({...x,[k]:v}));
+  const setK=(k,v)=>setF(x=>({...x,kiraci_aktif:{...x.kiraci_aktif,[k]:v}}));
+  function submit(){ onSave({...f,satin_tl:+f.satin_tl,satin_usd:+f.satin_usd,satin_eur:+f.satin_eur,kira_tl:+f.kira_tl,dep_adet:+f.dep_adet,dep_tl:+f.dep_tl}); }
+  const FI=({label,fkey,type="text",isK})=>(
+    <div><label style={S.label}>{label}</label>
+    <input type={type} value={isK?f.kiraci_aktif?.[fkey]||"":f[fkey]||""} onChange={e=>isK?setK(fkey,e.target.value):set(fkey,e.target.value)} style={S.input}/></div>
+  );
+  const Sec=({t})=><div style={{fontSize:13,fontWeight:700,color:"#63b3ed",marginTop:18,marginBottom:10,paddingBottom:6,borderBottom:"1px solid rgba(99,179,237,0.2)"}}>{t}</div>;
+  return(
+    <div style={S.bg}>
+      <div style={S.header}>
+        <div style={{display:"flex",alignItems:"center",gap:10}}>
+          <button style={S.btn(false)} onClick={onCancel}>← Geri</button>
+          <div style={{fontWeight:800,fontSize:16}}>{data?"Düzenle":"Yeni Mülk"}</div>
+        </div>
+      </div>
+      <div style={{maxWidth:700,margin:"20px auto",padding:"0 16px 40px"}}>
+        <div style={S.card}>
+          <Sec t="🏠 Mülk Bilgileri"/>
+          <div style={{marginBottom:14}}><label style={S.label}>TİP</label><select value={f.tip} onChange={e=>set("tip",e.target.value)} style={S.input}>{TIPS.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <FI label="Ad" fkey="ad"/><FI label="Adres" fkey="adres"/>
+            <FI label="Satın Alma Tarihi" fkey="satin_tarihi" type="date"/>
+            <FI label="Sözleşme Başlangıç" fkey="sozlesme_bas" type="date"/>
+            <FI label="Sözleşme Bitiş" fkey="sozlesme_bit" type="date"/>
+          </div>
+          <Sec t="💰 Satın Alma Fiyatları"/>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
+            <FI label="Türk Lirası (₺)" fkey="satin_tl" type="number"/>
+            <FI label="Dolar ($)" fkey="satin_usd" type="number"/>
+            <FI label="Euro (€)" fkey="satin_eur" type="number"/>
+          </div>
+          <Sec t="🏦 Kira & Depozito"/>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <FI label="Aylık Kira (₺)" fkey="kira_tl" type="number"/>
+            <FI label="Son Zam" fkey="son_zam" type="date"/>
+            <FI label="Sonraki Zam" fkey="sonraki_zam" type="date"/>
+            <FI label="Depozito Adedi" fkey="dep_adet" type="number"/>
+            <FI label="Depozito Tutarı (₺)" fkey="dep_tl" type="number"/>
+          </div>
+          <Sec t="👤 Kiracı Bilgileri"/>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <FI label="Ad Soyad" fkey="ad" isK/><FI label="TC Kimlik" fkey="tc" isK/>
+            <FI label="Telefon" fkey="tel" isK/><FI label="E-Posta" fkey="eposta" isK/>
+            <FI label="İşyeri" fkey="isveri" isK/><FI label="Kefil" fkey="kefil" isK/>
+            <FI label="Kefil Telefon" fkey="kefil_tel" isK/><FI label="Giriş Tarihi" fkey="giris" type="date" isK/>
+          </div>
+          <div style={{display:"flex",gap:10,marginTop:22}}>
+            <button style={{...S.btn(false),flex:1,padding:"12px"}} onClick={onCancel}>İptal</button>
+            <button style={{...S.btn(true),flex:2,padding:"12px",fontSize:14}} onClick={submit}>💾 Kaydet</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InfoCard({title,rows}){
+  return(<div style={S.card}><div style={{fontWeight:700,fontSize:14,marginBottom:12,color:"#63b3ed"}}>{title}</div>{rows.map(([l,v])=>(<div key={l} style={{display:"flex",justifyContent:"space-between",padding:"8px 0",borderBottom:"1px solid rgba(255,255,255,0.05)",fontSize:13}}><span style={{color:"#7a8aaa"}}>{l}</span><span style={{fontWeight:600,maxWidth:"55%",textAlign:"right"}}>{v||"-"}</span></div>))}</div>);
+}
+
+function Modal({title,onClose,children}){
+  return(<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:100}}><div style={{background:"#0f1923",borderRadius:18,padding:24,width:320,border:"1px solid rgba(255,255,255,0.1)"}}><div style={{fontWeight:700,fontSize:15,marginBottom:16}}>{title}</div>{children}</div></div>);
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
